@@ -110,3 +110,23 @@ def test_a_resaved_inbox_link_is_refreshed_not_skipped(db):
     row = db.one("SELECT title, text, source_name FROM items WHERE url=?", (url,))
     assert row["title"] == "Private credit cracks" and row["text"].startswith("Real transcript")
     assert db.one("SELECT COUNT(*) n FROM items")["n"] == 1
+
+
+def test_apple_show_link_becomes_its_feed(monkeypatch, settings, db):
+    from market_updater.ingest import collect, rss
+
+    class R:
+        status_code = 200
+        def json(self):
+            return {"results": [{"collectionName": "Markets Explained", "feedUrl": "https://feeds.example.com/me.xml"}]}
+    seen = {}
+    monkeypatch.setattr(rss, "get_with_retry", lambda url, params=None, **k: (seen.update(params or {}), R())[1])
+    assert rss.apple_show_feed("https://podcasts.apple.com/gb/podcast/markets-explained/id1896479872") == \
+        "https://feeds.example.com/me.xml"
+    assert seen["id"] == "1896479872"
+    src = next(s for s in settings.sources if s.type == "podcast")
+    src.feed_url, src.active = "https://podcasts.apple.com/gb/podcast/id1896479872", True
+    monkeypatch.setattr(collect, "podcast_feed_lookup", lambda name: (_ for _ in ()).throw(AssertionError("guessed")),
+                        raising=False)
+    collect._resolve_podcast_feeds(settings, db)
+    assert src.feed_url == "https://feeds.example.com/me.xml"
