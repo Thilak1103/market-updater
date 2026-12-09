@@ -118,7 +118,8 @@ def _resolve_podcast_feeds(settings: Settings, db: DB) -> None:
     from .rss import podcast_feed_lookup
 
     for src in settings.sources:
-        if src.type != "podcast" or src.feed_url or not src.active:
+        apple = bool(src.feed_url and "podcasts.apple.com" in src.feed_url)
+        if src.type != "podcast" or (src.feed_url and not apple) or not src.active:
             continue
         row = db.one("SELECT url, checked FROM feed_lookup WHERE name=?", (src.name,))
         fresh = row and row["checked"] >= (datetime.utcnow() - timedelta(days=30)).isoformat()
@@ -126,7 +127,11 @@ def _resolve_podcast_feeds(settings: Settings, db: DB) -> None:
             src.feed_url = row["url"] or None
             continue
         try:
-            url = podcast_feed_lookup(src.name)
+            if apple:      # an Apple Podcasts show link: look the exact show up, no guessing by name
+                from .rss import apple_show_feed
+                url = apple_show_feed(src.feed_url)
+            else:
+                url = podcast_feed_lookup(src.name)
         except Exception as e:
             log.warning("Podcast lookup failed for %s: %s", src.name, e)
             continue

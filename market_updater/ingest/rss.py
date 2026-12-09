@@ -203,3 +203,15 @@ def apple_episode(url: str) -> dict | None:
                     "audio_url": res["episodeUrl"], "description": res.get("description") or "",
                     "published": res.get("releaseDate")}
     return None
+
+
+def apple_show_feed(url: str) -> str | None:
+    """Turn an Apple Podcasts show link (…/podcast/<name>/id<number>) into the show's RSS feed."""
+    import re
+    m = re.search(r"podcasts\.apple\.com/.*?id(\d+)", url or "")
+    if not m:
+        return None
+    r = get_with_retry("https://itunes.apple.com/lookup", params={"id": m.group(1), "entity": "podcast"})
+    if r.status_code != 200:
+        return None
+    return next((res["feedUrl"] for res in r.json().get("results", []) if res.get("feedUrl")), None)
